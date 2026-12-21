@@ -5,90 +5,18 @@ import { MessageCircle, PackageCheck, ShieldCheck, Store, Truck } from "lucide-r
 import Image from "next/image"
 import { useState } from "react"
 import { primaryButtonClass } from "@/lib/buttonStyles"
+import { PRODUCT_CATEGORIES, formatPrice, type Product } from "@/lib/products"
 
-const categories = ["All", "Cleaning", "Waste & bins", "Safety"] as const
+const categories = ["All", ...PRODUCT_CATEGORIES] as const
 
 type Category = (typeof categories)[number]
-
-const products = [
-  {
-    name: "Scrubbing Set",
-    price: "₦6,000",
-    category: "Cleaning",
-    image: "/products/scrubbing.jpg",
-    imageAlt: "Lumina Green scrubbing set with cleaner, gloves, scrubber and pads",
-  },
-  {
-    name: "Lumina Toilet & Tile Cleaner",
-    price: "₦3,500",
-    category: "Cleaning",
-    image: "/products/lumina-toilet-cleaner.jpeg",
-    imageAlt: "Lumina Green toilet and tile cleaner bottles",
-  },
-  {
-    name: "Reusable Gloves",
-    price: "₦2,500",
-    category: "Safety",
-    image: "/products/reusable-cleaning-gloves.webp",
-    imageAlt: "A pair of yellow reusable rubber cleaning gloves",
-  },
-  {
-    name: "Blue Spin Mop Set",
-    price: "₦25,000",
-    category: "Cleaning",
-    image: "/products/blue-spin-mop.png",
-    imageAlt: "Blue spin mop and bucket set",
-  },
-  {
-    name: "Outdoor Wheelie Bin",
-    price: "₦75,000",
-    category: "Waste & bins",
-    image: "/products/wheelie-bins.png",
-    imageAlt: "Green, red, yellow and black wheelie bins",
-  },
-  {
-    name: "Red Spin Mop Set",
-    price: "₦25,000",
-    category: "Cleaning",
-    image: "/products/red-spin-mop.png",
-    imageAlt: "Red spin mop and bucket set",
-  },
-  {
-    name: "Disposable Latex Gloves",
-    price: "₦5,000",
-    category: "Safety",
-    image: "/products/disposable-gloves.png",
-    imageAlt: "Box of white disposable latex gloves",
-  },
-  {
-    name: "Heavy-Duty Refuse Sacks",
-    price: "₦1,500",
-    category: "Waste & bins",
-    image: "/products/refuse-sacks.png",
-    imageAlt: "Three rolls of heavy-duty black refuse sacks",
-  },
-  {
-    name: "Safety Rain Boots",
-    price: "₦32,000",
-    category: "Safety",
-    image: "/products/safety-boots.jpeg",
-    imageAlt: "Pair of black safety rain boots",
-  },
-  {
-    name: "Protective Safety Helmet",
-    price: "₦9,000",
-    category: "Safety",
-    image: "/products/safety-helmet.jpeg",
-    imageAlt: "Blue protective safety helmet",
-  },
-] as const
 
 const orderUrl = (productName: string, imageUrl: string) =>
   `https://wa.me/2347079100046?text=${encodeURIComponent(
     `Hello Lumina Green 360, I want to buy the ${productName}. Please confirm availability.\n\nProduct photo: ${imageUrl}`,
   )}`
 
-export function ProductCatalog() {
+export function ProductCatalog({ products, error = null }: { products: Product[]; error?: string | null }) {
   const [activeCategory, setActiveCategory] = useState<Category>("All")
 
   const visibleProducts = products.filter(
@@ -142,12 +70,23 @@ export function ProductCatalog() {
           })}
         </div>
 
+        {error ? (
+          <div role="status" className="mt-12 rounded-3xl border border-[#173c2a]/10 bg-white p-8 text-center">
+            <p className="text-[#526158]">{error}</p>
+            <a className={`${primaryButtonClass} mt-5 px-5 py-3`} href="https://wa.me/2347079100046?text=Hello%20Lumina%20Green%20360%2C%20I%20need%20help%20choosing%20a%20product." target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
+          </div>
+        ) : visibleProducts.length === 0 ? (
+          <p role="status" className="mt-12 rounded-3xl border border-[#173c2a]/10 bg-white p-8 text-center text-[#526158]">
+            {products.length === 0 ? "New products are on the way. Please check back soon." : "No products in this category yet."}
+          </p>
+        ) : null}
+
         <motion.div layout className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
           <AnimatePresence mode="popLayout">
             {visibleProducts.map((product, index) => (
               <motion.article
                 layout
-                key={product.name}
+                key={product.id}
                 initial={{ opacity: 0, y: 20, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -156,8 +95,8 @@ export function ProductCatalog() {
               >
                 <div className="relative min-h-0 flex-1 overflow-hidden rounded-[1.25rem] bg-[#fafaf8]">
                   <Image
-                    src={product.image}
-                    alt={product.imageAlt}
+                    src={product.image_url}
+                    alt={product.image_alt}
                     fill
                     sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 30vw"
                     className="object-contain p-4 transition duration-500 ease-out group-hover:scale-[1.035] sm:p-6"
@@ -173,11 +112,11 @@ export function ProductCatalog() {
                     <h2 className="font-display text-[1.35rem] font-semibold leading-tight tracking-[-0.03em] text-[#14291e]">
                       {product.name}
                     </h2>
-                    <p className="mt-2 text-base font-semibold text-[#237d4a]">{product.price}</p>
+                    <p className="mt-2 text-base font-semibold text-[#237d4a]">{formatPrice(product.price_kobo)}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => openWhatsAppOrder(product.name, product.image)}
+                    onClick={() => openWhatsAppOrder(product.name, product.image_url)}
                     aria-label={`Buy ${product.name} on WhatsApp`}
                     className={`${primaryButtonClass} shrink-0 px-4 py-2.5 text-sm`}
                   >
