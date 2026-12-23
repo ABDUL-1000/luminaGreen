@@ -19,6 +19,20 @@ the variables to your hosting provider. Do not commit `.env.local`, passwords,
 service-role keys, secret keys or database connection strings. This app needs
 only the project URL and publishable key; database permissions protect access.
 
+### Vercel runtime and image dependencies
+
+- Use the repository root, the Next.js preset, and `npm run build`. Node.js is
+  pinned to `24.x` in `package.json` to match the tested runtime.
+- Keep optional npm dependencies enabled (`.npmrc` sets `include=optional`).
+  If overriding Vercel's Install Command, use `npm ci --include=optional`.
+- The admin function traces explicitly include Sharp and its native `@img`
+  packages. The build checks image conversion and the traced runtime files on
+  the build machine, so missing dependencies fail deployment before going live.
+- After applying this fix to a previously broken deployment, deploy the new
+  commit without reusing its build cache. Test login and a product image upload.
+- Sharp loads only when uploading an image; sign-in and edits that keep an
+  existing image do not require the native image processor.
+
 ## 2. Create the database and image bucket
 
 Open your Supabase project > **SQL Editor**, paste `supabase/setup.sql`, and run
@@ -85,6 +99,9 @@ Local checks: `npm run lint`, `npm run build`, then
 server and checks signed-out protection, the login page, and storefront rendering.
 `node scripts/check-catalog.mjs` makes a read-only request to check database setup.
 Neither script tests authenticated writes or creates an administrator.
+The smoke test also submits empty login credentials to exercise the Server Action
+without authenticating. Run `node scripts/smoke-admin.mjs --without-sharp` to
+verify that sign-in validation still works if the native image dependency fails.
 
 The server verifies login with Supabase Auth and checks `is_catalog_admin()`.
 Products and Storage additionally enforce row-level access rules. No service

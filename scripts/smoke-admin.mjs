@@ -2,12 +2,20 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 
 const port = process.env.SMOKE_PORT || '3106'
 const base = `http://127.0.0.1:${port}`
+const withoutSharp = process.argv.includes('--without-sharp')
+const serverEnv = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://smoke-test.supabase.co',
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_smoke-test',
+}
 const server = spawn(process.execPath, [
+  ...(withoutSharp ? ['--require', fileURLToPath(new URL('./fixtures/missing-sharp.cjs', import.meta.url))] : []),
   'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', port,
-], { cwd: process.cwd(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+], { cwd: process.cwd(), env: serverEnv, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 let logs = ''
 server.stdout.on('data', (chunk) => { logs += chunk.toString() })
 server.stderr.on('data', (chunk) => { logs += chunk.toString() })
@@ -36,6 +44,27 @@ try {
   assert.match(html, /type="password"/)
   assert.match(html, /Welcome back/)
   console.log('PASS: admin login renders the email/password form.')
+
+  // Submit the real progressive-enhancement form with empty credentials. This
+  // exercises the compiled Server Action without contacting Auth or signing in.
+  const form = new FormData()
+  for (const input of html.matchAll(/<input\b[^>]*>/g)) {
+    const name = input[0].match(/\bname="([^"]*)"/)?.[1]
+    if (!name?.startsWith('$ACTION_')) continue
+    const value = (input[0].match(/\bvalue="([^"]*)"/)?.[1] ?? '')
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    form.append(name, value)
+  }
+  assert(form.keys().next().value, 'Login form is missing Server Action fields.')
+  form.set('email', '')
+  form.set('password', '')
+  const invalidLogin = await fetch(`${base}/admin/login`, {
+    method: 'POST', headers: { Origin: base }, body: form,
+    signal: AbortSignal.timeout(15000),
+  })
+  assert.equal(invalidLogin.status, 200, `Login action failed: ${logs}`)
+  assert.match(await invalidLogin.text(), /Enter your administrator email and password/)
+  console.log(`PASS: login POST returns validation${withoutSharp ? ' even when Sharp is unavailable' : ''}.`)
 
   const shop = await fetch(`${base}/products`, { signal: AbortSignal.timeout(15000) })
   assert.equal(shop.status, 200)
