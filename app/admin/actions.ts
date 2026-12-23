@@ -3,7 +3,6 @@
 import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import sharp from "sharp"
 import { PRODUCT_CATEGORIES } from "@/lib/products"
 import { isSupabaseConfigured } from "@/lib/supabase/config"
 import { createServerSupabase } from "@/lib/supabase/server"
@@ -121,6 +120,10 @@ export async function saveProductAction(_previous: ActionResult, formData: FormD
       if (file.size > MAX_IMAGE_BYTES) throw new AdminActionError("Choose an image smaller than 3 MB.")
       const formats: Record<string, string> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" }
       if (!formats[file.type]) throw new AdminActionError("Upload a JPEG, PNG or WebP image.")
+      // Native image dependencies must not be loaded by sign-in or text-only edits.
+      const sharp = await import("sharp").then((module) => module.default).catch(() => {
+        throw new AdminActionError("Image uploads are temporarily unavailable. Please contact the site administrator.")
+      })
       let optimized: Buffer
       try {
         const image = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 24_000_000, failOn: "error" })
